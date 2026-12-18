@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Ambulance Rescue Racing</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+  (function () {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg) return;
+    tg.ready();
+    tg.expand();
+    try {
+      tg.setHeaderColor('#0f172a');
+      tg.setBackgroundColor('#0f172a');
+    } catch (e) {}
+  })();
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body { overflow: hidden; background: #111; font-family: 'Segoe UI', Tahoma, sans-serif; touch-action: none; }
+  canvas { display: block; }
+
+  /* HUD Overlay */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+
+  /* Top Bar */
+  #top-bar {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+  }
+
+  /* Minimap */
+  #minimap-wrap {
+    width: 120px; height: 120px; border-radius: 50%;
+    border: 3px solid #fff; overflow: hidden;
+    background: rgba(15, 23, 42, 0.85); box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+  }
+  #minimap { width: 100%; height: 100%; }
+
+  /* Status Panel */
+  #status-panel {
+    background: rgba(15, 23, 42, 0.82); color: #fff;
+    padding: 10px 16px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.2);
+    text-align: right; min-width: 165px;
+    backdrop-filter: blur(4px);
+  }
+  #money { font-size: 20px; font-weight: bold; color: #4ade80; }
+  #timer { font-size: 22px; font-weight: bold; color: #facc15; margin: 2px 0; }
+  #timer.danger { color: #f87171; animation: pulse 0.5s infinite alternate; }
+  #mission-text { font-size: 13px; color: #e2e8f0; }
+  #speed { font-size: 12px; color: #38bdf8; margin-top: 4px; }
+
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
+
+  /* Toast Notification */
+  #toast {
+    position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.8); color: #fff; padding: 10px 22px;
+    border-radius: 25px; font-size: 16px; font-weight: bold;
+    border: 2px solid #facc15; opacity: 0; transition: opacity 0.3s;
+    text-align: center; white-space: nowrap;
+  }
+
+  /* Controls */
+  #controls {
+    position: absolute; bottom: 18px; left: 18px; right: 18px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    pointer-events: none;
+  }
+  .btn-group { display: flex; gap: 12px; pointer-events: auto; }
+  .ctrl-btn {
+    width: 62px; height: 62px; border-radius: 50%;
+    background: rgba(15, 23, 42, 0.72); border: 2px solid rgba(255,255,255,0.45);
+    color: #fff; font-size: 22px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; touch-action: none;
+  }
+  .ctrl-btn:active, .ctrl-btn.active { background: rgba(56, 189, 248, 0.7); border-color: #fff; transform: scale(0.94); }
+  #btn-gas { background: rgba(34, 197, 94, 0.65); width: 72px; height: 72px; font-size: 14px; }
+  #btn-brake { background: rgba(239, 68, 68, 0.65); width: 64px; height: 64px; font-size: 14px; }
+  #btn-siren { background: rgba(59, 130, 246, 0.7); font-size: 13px; width: 58px; height: 58px; }
+  #btn-siren.on { background: rgba(239, 68, 68, 0.9); box-shadow: 0 0 15px #ef4444; }
+
+  #start-screen {
+    position: fixed; inset: 0; background: rgba(15,23,42,0.92);
+    z-index: 30; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; color: #fff; text-align: center; padding: 20px;
+  }
+  #start-screen h1 { font-size: 32px; color: #f87171; margin-bottom: 10px; }
+  #start-screen p { font-size: 15px; color: #cbd5e1; max-width: 420px; line-height: 1.5; margin-bottom: 24px; }
+  #start-btn {
+    padding: 14px 36px; font-size: 18px; font-weight: bold;
+    background: #ef4444; color: #fff; border: none; border-radius: 30px;
+    cursor: pointer; box-shadow: 0 0 20px rgba(239,68,68,0.6);
+  }
+</style>
+</head>
+<body>
+
+<div id="start-screen">
+  <h1>🚑 3D एम्बुलेंस रेस्क्यू रेस</h1>
+  <p>शहर में जहाँ भी एक्सीडेंट हो, फट से वहाँ पहुँचो और मरीज़ को <b>सेंट्रल हॉस्पिटल</b> में छोड़ो।<br>समय पर छोड़ने पर <b>₹ इनाम + बोनस</b>, लेट होने पर हर सेकंड पैसे कटेंगे!<br><br><b>कंट्रोल:</b> WASD / Arrow Keys, Space (ब्रेक), H (सायरन)<br><b>कैमरा:</b> स्क्रीन ड्रैग/स्वाइप करके 360° घुमाएँ।</p>
+  <button id="start-btn">गेम शुरू करें</button>
+</div>
+
+<div id="hud">
+  <div id="top-bar">
+    <div id="minimap-wrap"><canvas id="minimap" width="120" height="120"></canvas></div>
+    <div id="status-panel">
+      <div id="money">₹ 500</div>
+      <div id="timer">00s</div>
+      <div id="mission-text">एक्सीडेंट स्पॉट पर जाएँ</div>
+      <div id="speed">0 km/h</div>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="controls">
+    <div class="btn-group">
+      <button class="ctrl-btn" id="btn-left">◀</button>
+      <button class="ctrl-btn" id="btn-right">▶</button>
+    </div>
+    <div class="btn-group" style="align-items:center;">
+      <button class="ctrl-btn" id="btn-siren">सायरन</button>
+      <button class="ctrl-btn" id="btn-brake">ब्रेक</button>
+      <button class="ctrl-btn" id="btn-gas">रेस</button>
+    </div>
+  </div>
+</div>
+
+<!-- Three.js CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ================= AUDIO (SIREN) =================
+let audioCtx = null, sirenOsc = null, sirenGain = null, sirenOn = false;
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function toggleSiren() {
+  initAudio();
+  sirenOn = !sirenOn;
+  document.getElementById('btn-siren').classList.toggle('on', sirenOn);
+  if (sirenOn) {
+    sirenOsc = audioCtx.createOscillator();
+    sirenGain = audioCtx.createGain();
+    sirenOsc.type = 'sawtooth';
+    sirenGain.gain.value = 0.06;
+    sirenOsc.connect(sirenGain);
+    sirenGain.connect(audioCtx.destination);
+    sirenOsc.start();
+  } else if (sirenOsc) {
+    sirenOsc.stop();
+    sirenOsc.disconnect();
+    sirenOsc = null;
+  }
+}
+
+// ================= THREE.JS SETUP =================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 90, 320);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 450);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+// Lights
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 0.75);
+scene.add(hemiLight);
+
+const sun = new THREE.DirectionalLight(0xfff5e4, 1.0);
+sun.position.set(100, 160, 80);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 420;
+const d = 140;
+sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
+sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+scene.add(sun);
+
+// ================= CITY BUILDER =================
+const CITY_SIZE = 320;
+const BLOCK_STEP = 44; // road + building block
+const ROAD_W = 14;
+const roadCoords = [-132, -88, -44, 0, 44, 88, 132];
+const colliders = [];
+
+// Ground grass
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(CITY_SIZE + 120, CITY_SIZE + 120),
+  new THREE.MeshLambertMaterial({ color: 0x3b6e38 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Roads
+const roadMat = new THREE.MeshLambertMaterial({ color: 0x2c3038 });
+const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+
+roadCoords.forEach(c => {
+  // X roads
+  const rx = new THREE.Mesh(new THREE.BoxGeometry(CITY_SIZE, 0.12, ROAD_W), roadMat);
+  rx.position.set(0, 0.06, c);
+  rx.receiveShadow = true;
+  scene.add(rx);
+
+  // Z roads
+  const rz = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W, 0.12, CITY_SIZE), roadMat);
+  rz.position.set(c, 0.06, 0);
+  rz.receiveShadow = true;
+  scene.add(rz);
+
+  // Center dashed stripes
+  for (let i = -150; i <= 150; i += 10) {
+    const sx = new THREE.Mesh(new THREE.BoxGeometry(4, 0.14, 0.3), stripeMat);
+    sx.position.set(i, 0.07, c);
+    scene.add(sx);
+    const sz = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 4), stripeMat);
+    sz.position.set(c, 0.07, i);
+    scene.add(sz);
+  }
+});
+
+// Building window texture generator
+function makeWindowTexture(baseHex, winHex) {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 128;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 64, 128);
+  ctx.fillStyle = winHex;
+  for (let y = 8; y < 120; y += 16) {
+    for (let x = 6; x < 58; x += 14) {
+      if (Math.random() > 0.15) ctx.fillRect(x, y, 8, 10);
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const bldgColors = [
+  ['#475569', '#fde68a'], ['#334155', '#bae6fd'], ['#64748b', '#fef08a'],
+  ['#78716c', '#e0f2fe'], ['#3f3f46', '#fde047'], ['#52525b', '#a5f3fc']
+];
+const bldgMats = bldgColors.map(([b, w]) => new THREE.MeshLambertMaterial({ map: makeWindowTexture(b, w) }));
+
+// Hospital at (22, 22) block center
+const HOSPITAL_POS = new THREE.Vector3(22, 0, 22);
+const HOSPITAL_DROP = new THREE.Vector3(22, 0, 6); // Right on the road in front
+
+function createHospital() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(22, 18, 18), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+  base.position.y = 9;
+  base.castShadow = true; base.receiveShadow = true;
+  g.add(base);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(23, 1.5, 19), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+  roof.position.y = 18.5;
+  g.add(roof);
+
+  // Red Cross Sign
+  const crossMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const c1 = new THREE.Mesh(new THREE.BoxGeometry(6, 1.6, 0.5), crossMat);
+  c1.position.set(0, 12, -9.2);
+  const c2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 6, 0.5), crossMat);
+  c2.position.set(0, 12, -9.2);
+  g.add(c1, c2);
+
+  // Entrance Canopy
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(8, 0.8, 5), new THREE.MeshLambertMaterial({ color: 0x3b82f6 }));
+  canopy.position.set(0, 4, -11);
+  g.add(canopy);
+
+  g.position.copy(HOSPITAL_POS);
+  scene.add(g);
+  colliders.push({ x: HOSPITAL_POS.x, z: HOSPITAL_POS.z, hx: 11.5, hz: 9.5 });
+
+  // Green Drop-off Zone Ring
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(4.2, 5.4, 32),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(HOSPITAL_DROP.x, 0.16, HOSPITAL_DROP.z);
+  scene.add(ring);
+  return ring;
+}
+const hospitalRing = createHospital();
+
+// Fill City Blocks with Buildings, Sidewalks & Trees
+const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
+const treeLeafMat = new THREE.MeshLambertMaterial({ color: 0x228b22 });
+
+for (let ix = 0; ix < roadCoords.length - 1; ix++) {
+  for (let iz = 0; iz < roadCoords.length - 1; iz++) {
+    const cx = (roadCoords[ix] + roadCoords[ix + 1]) / 2;
+    const cz = (roadCoords[iz] + roadCoords[iz + 1]) / 2;
+
+    // Sidewalk pad
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(28, 0.35, 28), sidewalkMat);
+    sw.position.set(cx, 0.175, cz);
+    sw.receiveShadow = true;
+    scene.add(sw);
+
+    // Skip Hospital block
+    if (Math.abs(cx - HOSPITAL_POS.x) < 2 && Math.abs(cz - HOSPITAL_POS.z) < 2) continue;
+
+    // 1 or 2 buildings per block
+    const h = 14 + Math.random() * 28;
+    const w = 16 + Math.random() * 6;
+    const d = 16 + Math.random() * 6;
+    const mat = bldgMats[Math.floor(Math.random() * bldgMats.length)];
+    const bldg = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    bldg.position.set(cx, h / 2, cz);
+    bldg.castShadow = true; bldg.receiveShadow = true;
+    scene.add(bldg);
+    colliders.push({ x: cx, z: cz, hx: w / 2 + 0.5, hz: d / 2 + 0.5 });
+
+    // Corner trees
+    if (Math.random() > 0.35) {
+      const tx = cx + (Math.random() > 0.5 ? 11.5 : -11.5);
+      const tz = cz + (Math.random() > 0.5 ? 11.5 : -11.5);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2.5, 6), treeTrunkMat);
+      trunk.position.set(tx, 1.25, tz);
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(2.1, 4.5, 7), treeLeafMat);
+      leaf.position.set(tx, 4.5, tz);
+      leaf.castShadow = true;
+      scene.add(trunk, leaf);
+    }
+  }
+}
+
+// ================= AMBULANCE =================
+const ambulance = new THREE.Group();
+const ambBodyGroup = new THREE.Group(); // For tilt animation
+ambulance.add(ambBodyGroup);
+
+const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+const redMat = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+const glassMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+const tireMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+
+// Main Cargo Box
+const box = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 4.2), whiteMat);
+box.position.set(0, 1.65, -0.6);
+box.castShadow = true;
+ambBodyGroup.add(box);
+
+// Red stripe
+const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.4, 4.24), redMat);
+stripe.position.set(0, 1.2, -0.6);
+ambBodyGroup.add(stripe);
+
+// Cab
+const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 1.8), whiteMat);
+cab.position.set(0, 1.35, 2.1);
+cab.castShadow = true;
+ambBodyGroup.add(cab);
+
+// Windshield
+const wind = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 0.1), glassMat);
+wind.position.set(0, 1.7, 3.01);
+ambBodyGroup.add(wind);
+
+// Headlights
+const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.25, 0.1), hlMat);
+hlL.position.set(-0.7, 0.9, 3.02);
+const hlR = hlL.clone(); hlR.position.x = 0.7;
+ambBodyGroup.add(hlL, hlR);
+
+// Siren Light Bar
+const lightRed = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.25, 0.4), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+lightRed.position.set(-0.45, 2.9, 1.0);
+const lightBlue = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.25, 0.4), new THREE.MeshBasicMaterial({ color: 0x0055ff }));
+lightBlue.position.set(0.45, 2.9, 1.0);
+ambBodyGroup.add(lightRed, lightBlue);
+
+const sirenGlow = new THREE.PointLight(0xff0000, 0, 22);
+sirenGlow.position.set(0, 3.2, 1.0);
+ambBodyGroup.add(sirenGlow);
+
+// Wheels
+const wheels = [];
+const wGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.42, 14);
+wGeo.rotateZ(Math.PI / 2);
+[[-1.18, 0.5, -1.6], [1.18, 0.5, -1.6], [-1.18, 0.5, 1.8], [1.18, 0.5, 1.8]].forEach(([x, y, z]) => {
+  const w = new THREE.Mesh(wGeo, tireMat);
+  w.position.set(x, y, z);
+  w.castShadow = true;
+  ambulance.add(w);
+  wheels.push(w);
+});
+
+ambulance.position.set(22, 0, 0);
+scene.add(ambulance);
+
+// ================= TRAFFIC & PEDESTRIANS =================
+const traffic = [];
+const carColors = [0xe11d48, 0x2563eb, 0xf59e0b, 0x10b981, 0x8b5cf6, 0x64748b];
+for (let i = 0; i < 16; i++) {
+  const isX = i % 2 === 0;
+  const rc = roadCoords[Math.floor(Math.random() * roadCoords.length)];
+  const dir = Math.random() > 0.5 ? 1 : -1;
+  const laneOffset = dir * 3.2;
+
+  const car = new THREE.Group();
+  const cMat = new THREE.MeshLambertMaterial({ color: carColors[i % carColors.length] });
+  const cBody = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.9, 4.0), cMat);
+  cBody.position.y = 0.7; cBody.castShadow = true;
+  const cTop = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.65, 2.0), glassMat);
+  cTop.position.set(0, 1.45, -0.2);
+  car.add(cBody, cTop);
+
+  if (isX) {
+    car.position.set((Math.random() - 0.5) * 260, 0, rc + laneOffset);
+    car.rotation.y = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+  } else {
+    car.position.set(rc + laneOffset, 0, (Math.random() - 0.5) * 260);
+    car.rotation.y = dir === 1 ? 0 : Math.PI;
+  }
+  scene.add(car);
+  traffic.push({ mesh: car, isX, dir, speed: 9 + Math.random() * 7, baseOffset: laneOffset, roadCoord: rc });
+}
+
+// Pedestrians (Animated arms/legs)
+const peds = [];
+const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+for (let i = 0; i < 18; i++) {
+  const p = new THREE.Group();
+  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.85, 0.35), new THREE.MeshLambertMaterial({ color: carColors[i % carColors.length] }));
+  shirt.position.y = 1.2;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), skinMat);
+  head.position.y = 1.85;
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.75, 0.22), glassMat);
+  legL.position.set(-0.16, 0.4, 0);
+  const legR = legL.clone(); legR.position.x = 0.16;
+  p.add(shirt, head, legL, legR);
+
+  const rc = roadCoords[Math.floor(Math.random() * roadCoords.length)];
+  const side = Math.random() > 0.5 ? 1 : -1;
+  const isX = Math.random() > 0.5;
+  const dir = Math.random() > 0.5 ? 1 : -1;
+  if (isX) { p.position.set((Math.random() - 0.5) * 240, 0, rc + side * 8.5); p.rotation.y = dir > 0 ? Math.PI/2 : -Math.PI/2; }
+  else { p.position.set(rc + side * 8.5, 0, (Math.random() - 0.5) * 240); p.rotation.y = dir > 0 ? 0 : Math.PI; }
+
+  scene.add(p);
+  peds.push({ mesh: p, legL, legR, isX, dir, speed: 2.2 + Math.random() * 1.5, phase: Math.random() * 6 });
+}
+
+// ================= MISSION SYSTEM =================
+let money = 500;
+let carryingPatient = false;
+let missionTimer = 30;
+let missionReward = 0;
+let targetPos = new THREE.Vector3();
+
+const accidentGroup = new THREE.Group();
+const accRing = new THREE.Mesh(
+  new THREE.RingGeometry(3.8, 5.0, 32),
+  new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+);
+accRing.rotation.x = -Math.PI / 2;
+accRing.position.y = 0.18;
+const accBeacon = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.6, 0.6, 18, 12),
+  new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.35 })
+);
+accBeacon.position.y = 9;
+accidentGroup.add(accRing, accBeacon);
+scene.add(accidentGroup);
+
+function showToast(msg, color = '#facc15') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = color;
+  el.style.opacity = '1';
+  setTimeout(() => { el.style.opacity = '0'; }, 2800);
+}
+
+function spawnAccident() {
+  carryingPatient = false;
+  const rx = roadCoords[Math.floor(Math.random() * roadCoords.length)];
+  const rz = roadCoords[Math.floor(Math.random() * roadCoords.length)];
+  targetPos.set(rx, 0, rz);
+  if (targetPos.distanceTo(HOSPITAL_DROP) < 40) {
+    targetPos.set(roadCoords[0], 0, roadCoords[roadCoords.length - 1]);
+  }
+  accidentGroup.position.copy(targetPos);
+  accidentGroup.visible = true;
+
+  const dist = targetPos.distanceTo(HOSPITAL_DROP);
+  missionReward = Math.round(200 + dist * 3.5);
+  missionTimer = Math.round(22 + dist * 0.22);
+  document.getElementById('mission-text').textContent = 'एक्सीडेंट स्पॉट पर जाएँ (₹' + missionReward + ')';
+  showToast('नया एक्सीडेंट! जल्दी पहुँचो (+₹' + missionReward + ')', '#f87171');
+}
+
+// ================= INPUT & FREE FIRE 360 CAMERA =================
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyH' || e.code === 'KeyE') toggleSiren();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+// Touch / Button bindings
+function bindBtn(id, code) {
+  const b = document.getElementById(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); keys[code] = true; b.classList.add('active'); });
+  const up = () => { keys[code] = false; b.classList.remove('active'); };
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointerleave', up);
+  b.addEventListener('pointercancel', up);
+}
+bindBtn('btn-left', 'ArrowLeft');
+bindBtn('btn-right', 'ArrowRight');
+bindBtn('btn-gas', 'ArrowUp');
+bindBtn('btn-brake', 'ArrowDown');
+document.getElementById('btn-siren').addEventListener('pointerdown', e => { e.preventDefault(); toggleSiren(); });
+
+// Free Fire Camera Orbit
+let camYawOffset = 0, camPitch = 0.28, dragging = false, lastX = 0, lastY = 0;
+renderer.domElement.addEventListener('pointerdown', e => {
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  camYawOffset -= dx * 0.007;
+  camPitch = Math.max(0.12, Math.min(0.85, camPitch + dy * 0.005));
+  lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('pointerup', () => dragging = false);
+
+// ================= GAME LOOP =================
+let started = false;
+let speed = 0, heading = 0, lastTime = performance.now();
+const minimapCtx = document.getElementById('minimap').getContext('2d');
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  document.getElementById('start-screen').style.display = 'none';
+  started = true;
+  initAudio();
+  spawnAccident();
+});
+
+function updateMinimap() {
+  const ctx = minimapCtx;
+  ctx.clearRect(0, 0, 120, 120);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 120, 120);
+
+  const scale = 0.34;
+  const cx = 60, cy = 60;
+  const toMap = (x, z) => [cx + (x - ambulance.position.x) * scale, cy + (z - ambulance.position.z) * scale];
+
+  // Roads
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 4;
+  roadCoords.forEach(r => {
+    const [, ry] = toMap(0, r);
+    ctx.beginPath(); ctx.moveTo(0, ry); ctx.lineTo(120, ry); ctx.stroke();
+    const [rx] = toMap(r, 0);
+    ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx, 120); ctx.stroke();
+  });
+
+  // Hospital (Green Cross)
+  const [hx, hy] = toMap(HOSPITAL_DROP.x, HOSPITAL_DROP.z);
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(hx - 4, hy - 1.5, 8, 3);
+  ctx.fillRect(hx - 1.5, hy - 4, 3, 8);
+
+  // Accident (Red Dot)
+  if (!carryingPatient) {
+    const [ax, ay] = toMap(targetPos.x, targetPos.z);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(ax, ay, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Player Arrow
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(-heading + Math.PI);
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4.5, 5); ctx.lineTo(-4.5, 5); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (started) {
+    // Driving physics
+    const accel = (keys['ArrowUp'] || keys['KeyW']) ? 34 : 0;
+    const brake = (keys['ArrowDown'] || keys['KeyS'] || keys['Space']) ? -38 : 0;
+    if (accel > 0) speed += accel * dt;
+    else if (brake < 0) speed += brake * dt;
+    else speed *= Math.pow(0.25, dt);
+
+    speed = Math.max(-18, Math.min(48, speed));
+
+    const steerInput = ((keys['ArrowLeft'] || keys['KeyA']) ? 1 : 0) - ((keys['ArrowRight'] || keys['KeyD']) ? 1 : 0);
+    if (Math.abs(speed) > 0.4) {
+      heading += steerInput * (speed > 0 ? 1 : -1) * 2.1 * dt;
+    }
+
+    // Body tilt animation
+    const targetTilt = -steerInput * Math.min(Math.abs(speed) / 48, 1) * 0.14;
+    ambBodyGroup.rotation.z += (targetTilt - ambBodyGroup.rotation.z) * 0.15;
+
+    // Wheel spin
+    wheels.forEach(w => { w.rotation.x += speed * dt * 1.4; });
+
+    // Move & Collide with buildings
+    const nextX = Math.max(-154, Math.min(154, ambulance.position.x + Math.sin(heading) * speed * dt));
+    const nextZ = Math.max(-154, Math.min(154, ambulance.position.z + Math.cos(heading) * speed * dt));
+    let hit = false;
+    for (const c of colliders) {
+      if (Math.abs(nextX - c.x) < c.hx + 1.4 && Math.abs(nextZ - c.z) < c.hz + 1.4) {
+        hit = true; speed *= -0.3; break;
+      }
+    }
+    if (!hit) { ambulance.position.x = nextX; ambulance.position.z = nextZ; }
+    ambulance.rotation.y = heading;
+
+    // Slowly recenter camera when driving straight
+    if (!dragging && Math.abs(speed) > 3) {
+      camYawOffset *= Math.pow(0.18, dt);
+    }
+
+    // Siren animation & audio modulation
+    const blink = Math.floor(now / 140) % 2 === 0;
+    lightRed.material.color.setHex(blink ? 0xff0000 : 0x550000);
+    lightBlue.material.color.setHex(!blink ? 0x0088ff : 0x001155);
+    sirenGlow.intensity = sirenOn ? 2.2 : 0.6;
+    sirenGlow.color.setHex(blink ? 0xff2222 : 0x2266ff);
+    if (sirenOn && sirenOsc) {
+      sirenOsc.frequency.value = 620 + Math.sin(now * 0.008) * 240;
+    }
+
+    // Mission timer & reward/penalty
+    missionTimer -= dt;
+    const tEl = document.getElementById('timer');
+    if (missionTimer >= 0) {
+      tEl.textContent = Math.ceil(missionTimer) + 's';
+      tEl.classList.toggle('danger', missionTimer < 8);
+    } else {
+      tEl.textContent = 'लेट! ' + Math.ceil(missionTimer) + 's';
+      tEl.classList.add('danger');
+    }
+
+    // Check Pickup / Dropoff
+    if (!carryingPatient && ambulance.position.distanceTo(targetPos) < 6.5) {
+      carryingPatient = true;
+      accidentGroup.visible = false;
+      document.getElementById('mission-text').textContent = 'मरीज़ को हॉस्पिटल छोड़ें!';
+      showToast('मरीज़ उठा लिया! हॉस्पिटल भागो!', '#38bdf8');
+    } else if (carryingPatient && ambulance.position.distanceTo(HOSPITAL_DROP) < 7.5) {
+      let delta = missionReward;
+      if (missionTimer >= 0) {
+        const bonus = Math.round(missionTimer * 12);
+        delta += bonus;
+        showToast('सही टाइम! +₹' + delta + ' (बोनस ₹' + bonus + ')', '#4ade80');
+      } else {
+        const penalty = Math.round(Math.abs(missionTimer) * 15);
+        delta = -penalty;
+        showToast('लेट हुए! -₹' + penalty + ' कट गए', '#f87171');
+      }
+      money += delta;
+      document.getElementById('money').textContent = '₹ ' + money;
+      spawnAccident();
+    }
+
+    document.getElementById('speed').textContent = Math.round(Math.abs(speed) * 2.4) + ' km/h';
+  }
+
+  // Pulse beacon
+  const s = 1 + Math.sin(now * 0.006) * 0.14;
+  accRing.scale.set(s, s, 1);
+  hospitalRing.scale.set(s, s, 1);
+
+  // Update AI Traffic
+  traffic.forEach(t => {
+    let move = t.speed * dt * t.dir;
+    // Slight yield if siren is on nearby
+    const distAmb = t.mesh.position.distanceTo(ambulance.position);
+    const yieldOffset = (sirenOn && distAmb < 24) ? 2.1 * t.dir : 0;
+    if (t.isX) {
+      t.mesh.position.x += move;
+      if (t.mesh.position.x > 150) t.mesh.position.x = -150;
+      if (t.mesh.position.x < -150) t.mesh.position.x = 150;
+      t.mesh.position.z += ((t.roadCoord + t.baseOffset + yieldOffset) - t.mesh.position.z) * 0.08;
+    } else {
+      t.mesh.position.z += move;
+      if (t.mesh.position.z > 150) t.mesh.position.z = -150;
+      if (t.mesh.position.z < -150) t.mesh.position.z = 150;
+      t.mesh.position.x += ((t.roadCoord + t.baseOffset + yieldOffset) - t.mesh.position.x) * 0.08;
+    }
+  });
+
+  // Update Pedestrians
+  peds.forEach(p => {
+    p.phase += dt * 7;
+    p.legL.rotation.x = Math.sin(p.phase) * 0.55;
+    p.legR.rotation.x = -Math.sin(p.phase) * 0.55;
+    if (p.isX) {
+      p.mesh.position.x += p.speed * dt * p.dir;
+      if (Math.abs(p.mesh.position.x) > 148) p.dir *= -1;
+    } else {
+      p.mesh.position.z += p.speed * dt * p.dir;
+      if (Math.abs(p.mesh.position.z) > 148) p.dir *= -1;
+    }
+  });
+
+  // Free Fire Camera Follow
+  const camDist = 11.5;
+  const totalYaw = heading + camYawOffset;
+  const targetCamX = ambulance.position.x - Math.sin(totalYaw) * camDist * Math.cos(camPitch);
+  const targetCamZ = ambulance.position.z - Math.cos(totalYaw) * camDist * Math.cos(camPitch);
+  const targetCamY = ambulance.position.y + 3.0 + camDist * Math.sin(camPitch);
+
+  camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.16);
+  camera.lookAt(ambulance.position.x, ambulance.position.y + 2.0, ambulance.position.z);
+
+  updateMinimap();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
+
